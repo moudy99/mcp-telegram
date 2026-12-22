@@ -1,6 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { TelegramService } from "../telegram-client.js";
+import {
+  BOT_RESPONSE_TIMEOUT_TEXT,
+  deleteMessagesText,
+  messageLinkText,
+  NO_DISCUSSION_TEXT,
+  NO_REPLIES_TEXT,
+  type TelegramService,
+} from "../telegram-client.js";
 import {
   checkMessageLength,
   DESTRUCTIVE,
@@ -26,7 +33,11 @@ function renderCallbackAnswer(a: {
   message?: string;
   url?: string;
   cacheTime?: number;
+  timedOut?: boolean;
 }): string {
+  if (a.timedOut) {
+    return BOT_RESPONSE_TIMEOUT_TEXT;
+  }
   const lines: string[] = [];
   if (a.message) lines.push(a.alert ? `alert: ${a.message}` : `message: ${a.message}`);
   if (a.url) lines.push(`url: ${a.url}`);
@@ -223,8 +234,8 @@ export function registerMessageTools(server: McpServer, telegram: TelegramServic
       if (err) return fail(new Error(err));
 
       try {
-        await telegram.deleteMessages(chatId, messageIds);
-        return ok(`Deleted ${messageIds.length} message(s) in ${chatId}`);
+        const result = await telegram.deleteMessages(chatId, messageIds);
+        return ok(deleteMessagesText(result, chatId));
       } catch (e) {
         return fail(e);
       }
@@ -366,7 +377,7 @@ export function registerMessageTools(server: McpServer, telegram: TelegramServic
               `[#${m.id}] [${m.date}] ${oneLine(m.sender)}: ${messageText(m.text)}${formatMedia(m.media)}${formatReactions(m.reactions)}`,
           )
           .join("\n\n");
-        return ok(text || "No replies");
+        return ok(text || NO_REPLIES_TEXT);
       } catch (e) {
         return fail(e);
       }
@@ -389,8 +400,8 @@ export function registerMessageTools(server: McpServer, telegram: TelegramServic
       if (err) return fail(new Error(err));
 
       try {
-        const link = await telegram.getMessageLink(chatId, messageId, thread);
-        return ok(link);
+        const result = await telegram.getMessageLink(chatId, messageId, thread);
+        return ok(messageLinkText(result));
       } catch (e) {
         return fail(e);
       }
@@ -797,7 +808,7 @@ export function registerMessageTools(server: McpServer, telegram: TelegramServic
       if (err) return fail(new Error(err));
       try {
         const result = await telegram.getDiscussionMessage(chatId, messageId);
-        return ok(JSON.stringify(result));
+        return ok(result ? JSON.stringify(result) : NO_DISCUSSION_TEXT);
       } catch (e) {
         return fail(e);
       }
